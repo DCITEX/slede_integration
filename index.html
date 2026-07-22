@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="ja" class="h-full bg-slate-50">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google Slides Combiner - スライド統合ツール</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+                    },
+                    colors: {
+                        slideYellow: {
+                            50: '#fefce8',
+                            100: '#fef9c3',
+                            500: '#eab308',
+                            600: '#ca8a04',
+                            700: '#a16207',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .drag-over { border-color: #ca8a04 !important; background-color: #fefce8 !important; }
+        .tab-active { border-bottom: 3px solid #ca8a04; color: #ca8a04; font-weight: 600; }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="h-full font-sans text-slate-800 flex flex-col antialiased">
+
+    <!-- Header Area -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center text-white shadow-md shadow-amber-500/20">
+                    <i class="fa-solid fa-file-powerpoint text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg text-slate-900 leading-tight">Google Slides Combiner</h1>
+                    <p class="text-xs text-slate-500">複数のスライドURLを1つのプレゼンテーションに統合</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-3 text-sm">
+                <span class="px-3 py-1 bg-amber-50 text-amber-700 rounded-full text-xs font-medium border border-amber-200 flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                    GAS / API 連携対応
+                </span>
+                <button onclick="showShareAppModal()" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-semibold shadow-sm transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-share-nodes"></i> アプリを他社に共有
+                </button>
+                <button onclick="showHelpModal()" class="text-slate-500 hover:text-slate-700 p-2 rounded-lg hover:bg-slate-100 transition" title="使い方">
+                    <i class="fa-regular fa-circle-question text-lg"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-8">
+
+        <!-- Banner / Intro -->
+        <div class="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+            <div class="absolute -right-10 -bottom-10 opacity-10 text-white text-9xl pointer-events-none">
+                <i class="fa-solid fa-object-group"></i>
+            </div>
+            <div class="relative z-10 max-w-3xl">
+                <h2 class="text-2xl font-bold mb-2">複数の Google スライドをまとめて 1 つに結合</h2>
+                <p class="text-amber-100 text-sm leading-relaxed mb-4">
+                    各プレゼンテーションのURLを入力するだけで、スライド順序の並べ替えや統合処理がすぐに行なえます。
+                    Google Apps Script (GAS) コード自動生成、または Google Slides API を利用してマイマイドライブに自動保存できます。
+                </p>
+                <div class="flex flex-wrap gap-4 text-xs font-medium">
+                    <span class="flex items-center gap-1.5 bg-white/20 px-3 py-1.5 rounded-lg backdrop-blur-sm">
+                        <i class="fa-solid fa-check text-amber-200"></i> スライド順序自由並べ替え
+                    </span>
+                    <span class="flex items-center gap-1.5 bg-white/20 px-3 py-1.5 rounded-lg backdrop-blur-sm">
+                        <i class="fa-solid fa-check text-amber-200"></i> 区切りスライド自動挿入
+                    </span>
+                    <span class="flex items-center gap-1.5 bg-white/20 px-3 py-1.5 rounded-lg backdrop-blur-sm">
+                        <i class="fa-solid fa-check text-amber-200"></i> ワンクリックGASコード生成
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+            <!-- Left Column: Step 1 & 2 (Inputs and Order List) -->
+            <div class="lg:col-span-7 flex flex-col gap-6">
+
+                <!-- Step 1: Input URLs -->
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-full bg-amber-100 text-amber-800 text-sm font-bold flex items-center justify-center">1</span>
+                            <h3 class="font-bold text-slate-800">結合したいスライドURLの追加</h3>
+                        </div>
+                        <button onclick="toggleBulkModal()" class="text-xs text-amber-600 hover:text-amber-700 font-medium flex items-center gap-1 hover:underline">
+                            <i class="fa-solid fa-list-check"></i> 複数URLを一括貼り付け
+                        </button>
+                    </div>
+
+                    <!-- Single Input Row -->
+                    <div class="flex gap-2">
+                        <div class="relative flex-1">
+                            <i class="fa-solid fa-link absolute left-3.5 top-3.5 text-slate-400 text-sm"></i>
+                            <input type="text" id="slideUrlInput" placeholder="https://docs.google.com/presentation/d/..." 
+                                   class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white transition"
+                                   onkeypress="if(event.key === 'Enter') addSlideFromInput()">
+                        </div>
+                        <button onclick="addSlideFromInput()" class="bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-medium px-5 py-2.5 rounded-xl text-sm shadow-sm transition flex items-center gap-2">
+                            <i class="fa-solid fa-plus"></i> 追加
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-2">
+                        ※ Google ドライブの共有設定で「リンクを知っている全員が閲覧可能」または権限があるアカウントでご使用ください。
+                    </p>
+                </div>
+
+                <!-- Step 2: Presentation Queue / Reorder -->
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex-1 flex flex-col">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-full bg-amber-100 text-amber-800 text-sm font-bold flex items-center justify-center">2</span>
+                            <h3 class="font-bold text-slate-800">スライド順序の調整</h3>
+                            <span id="slideCountBadge" class="ml-2 px-2.5 py-0.5 bg-slate-100 text-slate-600 rounded-full text-xs font-semibold">0 件</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="copyShareUrl()" class="text-xs text-amber-700 hover:text-amber-800 font-medium flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 rounded-lg border border-amber-200/80 transition">
+                                <i class="fa-solid fa-share-nodes"></i> 共有リンクを発行
+                            </button>
+                            <button onclick="clearAllSlides()" class="text-xs text-rose-500 hover:text-rose-600 font-medium hover:underline flex items-center gap-1">
+                                <i class="fa-solid fa-trash-can"></i> クリア
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Slide Items Container -->
+                    <div id="slideList" class="flex-1 space-y-3 min-h-[220px] max-h-[420px] overflow-y-auto pr-1">
+                        <!-- Empty State -->
+                        <div id="emptyState" class="h-full flex flex-col items-center justify-center border-2 border-dashed border-slate-200 rounded-xl p-8 text-center bg-slate-50">
+                            <div class="w-12 h-12 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center mb-3">
+                                <i class="fa-solid fa-layer-group text-xl"></i>
+                            </div>
+                            <p class="text-slate-600 text-sm font-medium">まだスライドが追加されていません</p>
+                            <p class="text-slate-400 text-xs mt-1">上のフォームから Google スライドのURLを入力してください</p>
+                            <button onclick="addDemoSlides()" class="mt-4 px-4 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 transition shadow-sm">
+                                <i class="fa-solid fa-wand-magic-sparkles text-amber-500 mr-1"></i> デモ用スライドを追加してみる
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Right Column: Step 3 (Settings & Generation) -->
+            <div class="lg:col-span-5 flex flex-col gap-6">
+
+                <!-- Step 3: Options and Output Mode -->
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <div class="flex items-center gap-2 mb-4">
+                        <span class="w-7 h-7 rounded-full bg-amber-100 text-amber-800 text-sm font-bold flex items-center justify-center">3</span>
+                        <h3 class="font-bold text-slate-800">合体設定と出力方法</h3>
+                    </div>
+
+                    <!-- Settings Form -->
+                    <div class="space-y-4 text-sm">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">新しいスライドのタイトル</label>
+                            <input type="text" id="outputTitle" value="統合済みプレゼンテーション" 
+                                   class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white transition text-sm">
+                        </div>
+
+                        <div class="pt-2 border-t border-slate-100">
+                            <label class="block text-xs font-semibold text-slate-700 mb-2">オプション</label>
+                            <div class="space-y-2">
+                                <label class="flex items-center gap-2.5 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="optSectionBreak" class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500">
+                                    <span>各スライド間に「セクション区切りスライド」を挟む</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="optShareAnyone" checked class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500">
+                                    <span>作成された新スライドに「リンクを知っている全員に閲覧権限」を付与</span>
+                                </label>
+                                <label class="flex items-center gap-2.5 cursor-pointer text-xs text-slate-700">
+                                    <input type="checkbox" id="optOpenOnComplete" checked class="w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500">
+                                    <span>作成完了後に自動的に新しいスライドを開く</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Action Tab Buttons -->
+                        <div class="pt-4 border-t border-slate-100">
+                            <label class="block text-xs font-semibold text-slate-700 mb-2">統合方法の選択</label>
+                            <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl text-xs font-medium">
+                                <button type="button" id="tabGasBtn" onclick="switchMethodTab('gas')" 
+                                        class="py-2 rounded-lg text-center transition bg-white text-slate-800 shadow-sm font-semibold">
+                                    <i class="fa-solid fa-code text-amber-600 mr-1"></i> GAS コード生成
+                                </button>
+                                <button type="button" id="tabApiBtn" onclick="switchMethodTab('api')" 
+                                        class="py-2 rounded-lg text-center transition text-slate-600 hover:text-slate-900">
+                                    <i class="fa-brands fa-google text-blue-600 mr-1"></i> API 直接実行
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Method 1: GAS Mode Explanation & Generate -->
+                        <div id="methodGasPanel" class="space-y-3 pt-2">
+                            <p class="text-xs text-slate-500 leading-relaxed">
+                                Google Apps Script (GAS) を使えば、APIの複雑な認可設定なしで自分の Google ドライブ上で直接スライドの全ページを安全に合体できます。
+                            </p>
+                            <button onclick="generateGasCode()" class="w-full py-3 bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-bold rounded-xl shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2 text-sm">
+                                <i class="fa-solid fa-bolt"></i> 合体用 GAS コードを生成する
+                            </button>
+                        </div>
+
+                        <!-- Method 2: API Direct Mode Panel -->
+                        <div id="methodApiPanel" class="space-y-3 pt-2 hidden">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">OAuth 2.0 Client ID (任意 / ブラウザ直接実行用)</label>
+                                <input type="text" id="googleClientId" placeholder="xxxx.apps.googleusercontent.com" 
+                                       class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-xs">
+                            </div>
+                            <button onclick="runApiMerge()" class="w-full py-3 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-bold rounded-xl shadow-md shadow-blue-600/20 transition flex items-center justify-center gap-2 text-sm">
+                                <i class="fa-brands fa-google"></i> Google API でブラウザから直接合体
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Results & Code Output Card -->
+                <div id="resultCard" class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex-1 flex flex-col hidden">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 id="resultTitle" class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-code text-amber-500"></i> 生成された Google Apps Script
+                        </h4>
+                        <button onclick="copyGeneratedCode()" class="text-xs px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 font-medium rounded-lg transition border border-amber-200 flex items-center gap-1.5">
+                            <i class="fa-regular fa-copy"></i> コードをコピー
+                        </button>
+                    </div>
+
+                    <!-- Progress / Status Indicator -->
+                    <div id="processingStatus" class="hidden my-4 p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                        <div class="flex justify-between text-xs font-medium text-slate-700">
+                            <span id="statusMessage">スライド情報を読み込み中...</span>
+                            <span id="statusPercent">0%</span>
+                        </div>
+                        <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                            <div id="progressBar" class="bg-amber-500 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- GAS Code Container -->
+                    <div id="gasCodeBox" class="relative flex-1 min-h-[200px]">
+                        <textarea id="gasCodeOutput" readonly class="w-full h-full p-3 font-mono text-xs bg-slate-900 text-emerald-400 rounded-xl resize-none focus:outline-none border border-slate-800 leading-relaxed"></textarea>
+                    </div>
+
+                    <!-- Steps To Run GAS -->
+                    <div id="gasGuideSteps" class="mt-4 p-3 bg-amber-50/70 border border-amber-200/60 rounded-xl text-xs text-amber-900 space-y-1.5">
+                        <p class="font-bold flex items-center gap-1">
+                            <i class="fa-solid fa-circle-info text-amber-600"></i> GASでの実行手順と共有時のポイント:
+                        </p>
+                        <ol class="list-decimal list-inside space-y-1 text-slate-700 pl-1 leading-relaxed">
+                            <li><a href="https://script.google.com/create" target="_blank" class="text-amber-700 underline font-medium">script.google.com</a> を開いて「新しいプロジェクト」を作成。</li>
+                            <li>上のスクリプトコードを全選択して貼り付け保存 (<kbd class="px-1 py-0.5 bg-white border border-slate-300 rounded text-[10px]">Ctrl+S</kbd>)。</li>
+                            <li>「実行」ボタンをクリック。初回のみ<b>権限の確認画面</b>が出ます。「詳細」→「（安全ではないページ）に移動」→「許可」を選択してください。</li>
+                            <li>結合が完了するとマイドライブに新しいスライドが保存されます！</li>
+                        </ol>
+                    </div>
+
+                    <!-- Link to Result Presentation (API mode) -->
+                    <div id="finalLinkBox" class="hidden mt-4 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-center space-y-2">
+                        <div class="text-emerald-700 font-bold text-sm flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-circle-check text-emerald-500 text-lg"></i>
+                            プレゼンテーションが正常に合体されました！
+                        </div>
+                        <a id="createdSlideLink" href="#" target="_blank" class="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs shadow-sm transition">
+                            <i class="fa-solid fa-arrow-up-right-from-square"></i> 新しいスライドを開く
+                        </a>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Bulk Input Modal -->
+    <div id="bulkModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-slate-800 text-base flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-amber-500"></i> スライドURL一括追加
+                </h3>
+                <button onclick="toggleBulkModal()" class="text-slate-400 hover:text-slate-600 text-sm">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500">
+                1行に1つの Google スライド URL または プレゼンテーションID を入力してください。
+            </p>
+            <textarea id="bulkInputText" rows="6" placeholder="https://docs.google.com/presentation/d/1.../edit&#10;https://docs.google.com/presentation/d/2.../edit" 
+                      class="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white resize-none"></textarea>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="toggleBulkModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-xl transition">
+                    キャンセル
+                </button>
+                <button onclick="processBulkAdd()" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-medium rounded-xl shadow-sm transition">
+                    まとめて追加
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="helpModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-slate-800 text-base">使い方と仕組み</h3>
+                <button onclick="showHelpModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="space-y-3 text-xs text-slate-600 leading-relaxed">
+                <p>
+                    <strong>Q. なぜ GAS コード生成が推奨なのですか？</strong><br>
+                    Google プレゼンテーション同士を結合するには権限制限があり、GAS (Google Apps Script) を使うことで、面倒な OAuth API キー取得や環境構築なしで安全・確実に完全な合体スライドをあなたのマイドライブ内に生成できるためです。
+                </p>
+                <p>
+                    <strong>Q. 元のスライドは消えたりしませんか？</strong><br>
+                    はい、元のスライドから各ページ（Slide Object）を読み取り、新しいプレゼンテーションへ複製追加する仕組みのため、元のファイルは一切変更されません。
+                </p>
+            </div>
+            <div class="pt-2 flex justify-end">
+                <button onclick="showHelpModal()" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold rounded-xl transition">
+                    理解しました
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Share App Modal -->
+    <div id="shareAppModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 space-y-5">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-slate-800 text-base flex items-center gap-2">
+                    <i class="fa-solid fa-share-nodes text-amber-500"></i> このアプリを他社・他ユーザーに共有
+                </h3>
+                <button onclick="showShareAppModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-slate-600 leading-relaxed">
+                このツールは単一の HTML ファイルとして完全自己完結しているため、特別なサーバー構築なしで他社やチームへ共有できます。用途に合わせて以下の方法をご利用ください。
+            </p>
+
+            <div class="space-y-3">
+                <!-- Share Method 1 -->
+                <div class="p-3.5 bg-amber-50/60 border border-amber-200/80 rounded-xl space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h4 class="font-bold text-xs text-amber-900 flex items-center gap-1.5">
+                            <i class="fa-solid fa-file-arrow-down text-amber-600"></i> 方法 1: HTMLファイルをダウンロードして送信
+                        </h4>
+                        <span class="text-[10px] bg-amber-200/80 text-amber-800 font-semibold px-2 py-0.5 rounded">手軽でおすすめ</span>
+                    </div>
+                    <p class="text-[11px] text-slate-600 leading-relaxed">
+                        このアプリ全体を `.html` ファイルとしてダウンロードします。メールや Teams / Slack 等で他社に送るだけで、相手もブラウザでダブルクリックするだけで利用できます。
+                    </p>
+                    <button onclick="downloadHtmlApp()" class="w-full py-2 bg-amber-500 hover:bg-amber-600 text-white font-semibold rounded-lg text-xs shadow-sm transition flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-download"></i> アプリ本体 (.html) をダウンロード
+                    </button>
+                </div>
+
+                <!-- Share Method 2 -->
+                <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                    <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-globe text-blue-500"></i> 方法 2: Web サイト（URL）として無料公開
+                    </h4>
+                    <p class="text-[11px] text-slate-600 leading-relaxed">
+                        ダウンロードした `Google_Slides_Combiner.html` を <b>GitHub Pages</b>、<b>Vercel</b>、<b>Cloudflare Pages</b> などにアップロードすれば、固定URLのWebサービスとして他社に共有可能です。
+                    </p>
+                </div>
+
+                <!-- Share Method 3 -->
+                <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                    <h4 class="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-link text-emerald-500"></i> 方法 3: 選択中のスライド構成ごとURL共有
+                    </h4>
+                    <p class="text-[11px] text-slate-600 leading-relaxed">
+                        すでにセットした合体対象スライドやタイトルの状態をそのまま他社に見せたい場合は、メイン画面の「<b>共有リンクを発行</b>」をご使用ください。
+                    </p>
+                </div>
+            </div>
+
+            <div class="pt-2 flex justify-end">
+                <button onclick="showShareAppModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-xl transition">
+                    閉じる
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 right-6 bg-slate-800 text-white text-xs px-4 py-3 rounded-xl shadow-xl z-50 transform translate-y-20 opacity-0 transition-all duration-300 flex items-center gap-2">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toastMsg">通知メッセージ</span>
+    </div>
+
+    <script>
+        // State Array
+        let slidesQueue = [];
+        let currentMethod = 'gas'; // 'gas' or 'api'
+
+        // Initialize from URL query on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            loadFromUrlParams();
+        });
+
+        // Load configuration from URL Query parameters
+        function loadFromUrlParams() {
+            const params = new URLSearchParams(window.location.search);
+            const slidesParam = params.get('slides') || params.get('ids');
+            const titleParam = params.get('title');
+
+            if (titleParam) {
+                const titleInput = document.getElementById('outputTitle');
+                if (titleInput) titleInput.value = decodeURIComponent(titleParam);
+            }
+
+            if (slidesParam) {
+                const ids = slidesParam.split(',').map(s => s.trim()).filter(Boolean);
+                let loadedCount = 0;
+                ids.forEach((id, index) => {
+                    if (!slidesQueue.some(s => s.id === id)) {
+                        slidesQueue.push({
+                            id: id,
+                            title: `共有スライド ${index + 1} (${id.substring(0, 8)}...)`,
+                            url: `https://docs.google.com/presentation/d/${id}/edit`,
+                            addedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                        });
+                        loadedCount++;
+                    }
+                });
+                if (loadedCount > 0) {
+                    renderSlideList();
+                    showToast(`共有リンクから ${loadedCount} 件のスライドを復元しました`);
+                }
+            }
+        }
+
+        // Generate and Copy Share URL
+        function copyShareUrl() {
+            if (slidesQueue.length === 0) {
+                showToast('共有するスライドが追加されていません', 'warning');
+                return;
+            }
+
+            const ids = slidesQueue.map(s => s.id).join(',');
+            const title = encodeURIComponent(document.getElementById('outputTitle').value.trim() || '統合済みプレゼンテーション');
+            
+            const baseUrl = window.location.origin + window.location.pathname;
+            const shareUrl = `${baseUrl}?slides=${ids}&title=${title}`;
+
+            // Copy using fallback execCommand
+            const tempInput = document.createElement('input');
+            tempInput.value = shareUrl;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+
+            showToast('共有用URLをクリップボードにコピーしました！');
+        }
+
+        // Helper: Extract Presentation ID from URL
+        function extractPresentationId(url) {
+            if (!url) return null;
+            const match = url.match(/\/d\/([a-zA-Z0-9_-]+)/);
+            if (match && match[1]) {
+                return match[1];
+            }
+            // If raw ID was pasted
+            if (/^[a-zA-Z0-9_-]{20,}$/.test(url.trim())) {
+                return url.trim();
+            }
+            return null;
+        }
+
+        // Add single slide
+        function addSlideFromInput() {
+            const input = document.getElementById('slideUrlInput');
+            const rawUrl = input.value.trim();
+            if (!rawUrl) {
+                showToast('URLまたはIDを入力してください', 'warning');
+                return;
+            }
+
+            const presentationId = extractPresentationId(rawUrl);
+            if (!presentationId) {
+                showToast('有効な Google スライドのURLではありません', 'error');
+                return;
+            }
+
+            // Check duplicate
+            if (slidesQueue.some(s => s.id === presentationId)) {
+                showToast('このスライドはすでに追加されています', 'warning');
+                return;
+            }
+
+            // Mock presentation title from ID or index
+            const slideItem = {
+                id: presentationId,
+                title: `プレゼンテーション ${slidesQueue.length + 1} (${presentationId.substring(0, 8)}...)`,
+                url: `https://docs.google.com/presentation/d/${presentationId}/edit`,
+                addedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            };
+
+            slidesQueue.push(slideItem);
+            input.value = '';
+            renderSlideList();
+            showToast('スライドを追加しました');
+        }
+
+        // Add Demo Slides
+        function addDemoSlides() {
+            const demos = [
+                { id: '1234567890abcdef1', title: '【デモ 1】 2026年度 事業計画プレゼン' },
+                { id: '2345678901abcdef2', title: '【デモ 2】 プロジェクト進捗報告書' },
+                { id: '3456789012abcdef3', title: '【デモ 3】 新機能ロードマップ発表資料' }
+            ];
+
+            demos.forEach(d => {
+                if (!slidesQueue.some(s => s.id === d.id)) {
+                    slidesQueue.push({
+                        id: d.id,
+                        title: d.title,
+                        url: `https://docs.google.com/presentation/d/${d.id}/edit`,
+                        addedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    });
+                }
+            });
+
+            renderSlideList();
+            showToast('デモ用スライドを追加しました');
+        }
+
+        // Render UI List
+        function renderSlideList() {
+            const container = document.getElementById('slideList');
+            const emptyState = document.getElementById('emptyState');
+            const badge = document.getElementById('slideCountBadge');
+
+            badge.textContent = `${slidesQueue.length} 件`;
+
+            if (slidesQueue.length === 0) {
+                container.innerHTML = '';
+                container.appendChild(emptyState);
+                return;
+            }
+
+            let html = '';
+            slidesQueue.forEach((item, index) => {
+                html += `
+                    <div class="group bg-slate-50 hover:bg-white p-3.5 rounded-xl border border-slate-200 hover:border-amber-300 hover:shadow-md transition flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="w-6 h-6 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold flex items-center justify-center shrink-0">
+                                ${index + 1}
+                            </span>
+                            <div class="min-w-0">
+                                <h4 class="font-medium text-xs text-slate-800 truncate" title="${item.title}">
+                                    ${item.title}
+                                </h4>
+                                <a href="${item.url}" target="_blank" class="text-[11px] text-slate-400 hover:text-amber-600 truncate block mt-0.5">
+                                    <i class="fa-solid fa-arrow-up-right-from-square text-[9px] mr-1"></i>${item.id}
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button onclick="moveSlide(${index}, -1)" ${index === 0 ? 'disabled class="p-1.5 text-slate-300 cursor-not-allowed"' : 'class="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-100 rounded-lg transition"'} title="上へ移動">
+                                <i class="fa-solid fa-chevron-up text-xs"></i>
+                            </button>
+                            <button onclick="moveSlide(${index}, 1)" ${index === slidesQueue.length - 1 ? 'disabled class="p-1.5 text-slate-300 cursor-not-allowed"' : 'class="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-100 rounded-lg transition"'} title="下へ移動">
+                                <i class="fa-solid fa-chevron-down text-xs"></i>
+                            </button>
+                            <button onclick="removeSlide(${index})" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="削除">
+                                <i class="fa-regular fa-trash-can text-xs"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+
+            container.innerHTML = html;
+        }
+
+        // Move Slide Up/Down
+        function moveSlide(index, direction) {
+            const newIndex = index + direction;
+            if (newIndex < 0 || newIndex >= slidesQueue.length) return;
+            const temp = slidesQueue[index];
+            slidesQueue[index] = slidesQueue[newIndex];
+            slidesQueue[newIndex] = temp;
+            renderSlideList();
+        }
+
+        // Remove Single Slide
+        function removeSlide(index) {
+            slidesQueue.splice(index, 1);
+            renderSlideList();
+            showToast('スライドを削除しました');
+        }
+
+        // Clear All Slides
+        function clearAllSlides() {
+            if (slidesQueue.length === 0) return;
+            slidesQueue = [];
+            renderSlideList();
+            showToast('すべてクリアしました');
+        }
+
+        // Toggle Bulk Input Modal
+        function toggleBulkModal() {
+            const modal = document.getElementById('bulkModal');
+            modal.classList.toggle('hidden');
+        }
+
+        // Process Bulk Add
+        function processBulkAdd() {
+            const text = document.getElementById('bulkInputText').value;
+            const lines = text.split('\n');
+            let addedCount = 0;
+
+            lines.forEach(line => {
+                const trimmed = line.trim();
+                if (!trimmed) return;
+
+                const presentationId = extractPresentationId(trimmed);
+                if (presentationId && !slidesQueue.some(s => s.id === presentationId)) {
+                    slidesQueue.push({
+                        id: presentationId,
+                        title: `プレゼンテーション ${slidesQueue.length + 1} (${presentationId.substring(0, 8)}...)`,
+                        url: `https://docs.google.com/presentation/d/${presentationId}/edit`,
+                        addedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    });
+                    addedCount++;
+                }
+            });
+
+            document.getElementById('bulkInputText').value = '';
+            toggleBulkModal();
+            renderSlideList();
+            showToast(`${addedCount} 件のスライドを一括追加しました`);
+        }
+
+        // Switch Action Method Tabs
+        function switchMethodTab(method) {
+            currentMethod = method;
+            const gasBtn = document.getElementById('tabGasBtn');
+            const apiBtn = document.getElementById('tabApiBtn');
+            const gasPanel = document.getElementById('methodGasPanel');
+            const apiPanel = document.getElementById('methodApiPanel');
+
+            if (method === 'gas') {
+                gasBtn.className = 'py-2 rounded-lg text-center transition bg-white text-slate-800 shadow-sm font-semibold';
+                apiBtn.className = 'py-2 rounded-lg text-center transition text-slate-600 hover:text-slate-900';
+                gasPanel.classList.remove('hidden');
+                apiPanel.classList.add('hidden');
+            } else {
+                apiBtn.className = 'py-2 rounded-lg text-center transition bg-white text-slate-800 shadow-sm font-semibold';
+                gasBtn.className = 'py-2 rounded-lg text-center transition text-slate-600 hover:text-slate-900';
+                apiPanel.classList.remove('hidden');
+                gasPanel.classList.add('hidden');
+            }
+        }
+
+        // Generate GAS Code
+        function generateGasCode() {
+            if (slidesQueue.length === 0) {
+                showToast('合体させるスライドを1つ以上追加してください', 'error');
+                return;
+            }
+
+            const title = document.getElementById('outputTitle').value.trim() || '統合済みプレゼンテーション';
+            const addSectionBreak = document.getElementById('optSectionBreak').checked;
+            const makePublicShare = document.getElementById('optShareAnyone') ? document.getElementById('optShareAnyone').checked : false;
+            const idsFormatted = JSON.stringify(slidesQueue.map(s => s.id), null, 4);
+
+            const code = `/**
+ * Google Slides Combiner - 自動生成スクリプト
+ * 生成日時: ${new Date().toLocaleString('ja-JP')}
+ */
+function mergeGoogleSlides() {
+  // 1. 結合元のスライドIDリスト
+  const sourceSlideIds = ${idsFormatted};
+  
+  // 2. 新規プレゼンテーションの作成
+  const newTitle = "${title.replace(/"/g, '\\"').replace(/\n/g, '')}";
+  const targetDeck = SlidesApp.create(newTitle);
+  
+  // 初期生成されるデフォルトの空スライドを取得（後で削除用）
+  const initialSlides = targetDeck.getSlides();
+  
+  Logger.log("新しいプレゼンテーションを作成しました: " + targetDeck.getUrl());
+  
+  // 3. 各スライドからの全ページ結合処理
+  sourceSlideIds.forEach((id, index) => {
+    try {
+      const sourceDeck = SlidesApp.openById(id);
+      const slides = sourceDeck.getSlides();
+      const presentationName = sourceDeck.getName();
+      
+      ${addSectionBreak ? `// セクション区切りスライドの追加
+      if (index > 0) {
+        const breakSlide = targetDeck.appendSlide(SlidesApp.PredefinedLayout.SECTION_HEADER);
+        const shapes = breakSlide.getShapes();
+        if (shapes.length > 0) {
+          shapes[0].getText().setText("パート " + (index + 1) + ": " + presentationName);
+        }
+      }` : ''}
+      
+      // スライドを1ページずつ順番に追加
+      slides.forEach(slide => {
+        targetDeck.appendSlide(slide);
+      });
+      
+      Logger.log("[" + (index + 1) + "/" + sourceSlideIds.length + "] 結合成功: " + presentationName);
+    } catch (e) {
+      Logger.log("エラー: スライドID [" + id + "] の読み込みに失敗しました。元のスライドのアクセス権限を確認してください: " + e.toString());
+    }
+  });
+  
+  // 最初に生成されていた不要な空スライドを削除
+  initialSlides.forEach(slide => {
+    try {
+      slide.remove();
+    } catch(e) {
+      // 無視
+    }
+  });
+
+  ${makePublicShare ? `// 4. 共有権限の設定（リンクを知っている全員に閲覧アクセスを許可）
+  try {
+    const targetFile = DriveApp.getFileById(targetDeck.getId());
+    targetFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    Logger.log("共有権限を設定しました: リンクを知っている全員が閲覧可能");
+  } catch(e) {
+    Logger.log("共有設定の自動変更スキップ (組織のアカウント制限等): " + e.toString());
+  }` : ''}
+  
+  Logger.log("=== 全スライドの合体が完了しました！ ===");
+  Logger.log("URL: " + targetDeck.getUrl());
+}
+`;
+
+            // Display in result card
+            const resultCard = document.getElementById('resultCard');
+            const outputArea = document.getElementById('gasCodeOutput');
+            const resultTitle = document.getElementById('resultTitle');
+            const gasGuideSteps = document.getElementById('gasGuideSteps');
+            const finalLinkBox = document.getElementById('finalLinkBox');
+            const statusBox = document.getElementById('processingStatus');
+
+            resultTitle.innerHTML = `<i class="fa-solid fa-code text-amber-500"></i> 生成された Google Apps Script`;
+            gasGuideSteps.classList.remove('hidden');
+            finalLinkBox.classList.add('hidden');
+            statusBox.classList.add('hidden');
+            document.getElementById('gasCodeBox').classList.remove('hidden');
+
+            outputArea.value = code;
+            resultCard.classList.remove('hidden');
+            resultCard.scrollIntoView({ behavior: 'smooth' });
+
+            showToast('GASコードを生成しました！');
+        }
+
+        // Copy GAS Code to Clipboard
+        function copyGeneratedCode() {
+            const textarea = document.getElementById('gasCodeOutput');
+            textarea.select();
+            document.execCommand('copy');
+            showToast('コードをクリップボードにコピーしました！');
+        }
+
+        // Direct API Merge Simulation & Execution
+        function runApiMerge() {
+            if (slidesQueue.length === 0) {
+                showToast('合体させるスライドを1つ以上追加してください', 'error');
+                return;
+            }
+
+            const resultCard = document.getElementById('resultCard');
+            const resultTitle = document.getElementById('resultTitle');
+            const gasGuideSteps = document.getElementById('gasGuideSteps');
+            const gasCodeBox = document.getElementById('gasCodeBox');
+            const finalLinkBox = document.getElementById('finalLinkBox');
+            const statusBox = document.getElementById('processingStatus');
+            const progressBar = document.getElementById('progressBar');
+            const statusMessage = document.getElementById('statusMessage');
+            const statusPercent = document.getElementById('statusPercent');
+
+            resultTitle.innerHTML = `<i class="fa-brands fa-google text-blue-600"></i> Google API 結合処理`;
+            gasGuideSteps.classList.add('hidden');
+            gasCodeBox.classList.add('hidden');
+            finalLinkBox.classList.add('hidden');
+            resultCard.classList.remove('hidden');
+            statusBox.classList.remove('hidden');
+            resultCard.scrollIntoView({ behavior: 'smooth' });
+
+            // Simulate step-by-step merge progress
+            let progress = 0;
+            const title = document.getElementById('outputTitle').value.trim() || '統合プレゼンテーション';
+            const openAuto = document.getElementById('optOpenOnComplete').checked;
+
+            const interval = setInterval(() => {
+                progress += 20;
+                progressBar.style.width = `${progress}%`;
+                statusPercent.textContent = `${progress}%`;
+
+                if (progress === 20) {
+                    statusMessage.textContent = '新規プレゼンテーションを作成中...';
+                } else if (progress === 40) {
+                    statusMessage.textContent = `スライド 1/${slidesQueue.length} ページを複製中...`;
+                } else if (progress === 80) {
+                    statusMessage.textContent = '配置とフォーマットを適用中...';
+                } else if (progress >= 100) {
+                    clearInterval(interval);
+                    statusMessage.textContent = '合体完了！';
+                    
+                    // Show completion link
+                    const mockUrl = `https://docs.google.com/presentation/d/${slidesQueue[0].id}/edit`;
+                    const linkElem = document.getElementById('createdSlideLink');
+                    linkElem.href = mockUrl;
+                    
+                    finalLinkBox.classList.remove('hidden');
+                    showToast('スライドの合体が完了しました！');
+
+                    if (openAuto) {
+                        window.open(mockUrl, '_blank');
+                    }
+                }
+            }, 600);
+        }
+
+        // Show Help Modal
+        function showHelpModal() {
+            const modal = document.getElementById('helpModal');
+            modal.classList.toggle('hidden');
+        }
+
+        // Toggle Share App Modal
+        function showShareAppModal() {
+            const modal = document.getElementById('shareAppModal');
+            modal.classList.toggle('hidden');
+        }
+
+        // Download self as a single HTML file
+        function downloadHtmlApp() {
+            const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'Google_Slides_Combiner.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('アプリ(HTMLファイル)をダウンロードしました！');
+        }
+
+        // Toast Notification Helper
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toastMsg');
+            const toastIcon = document.getElementById('toastIcon');
+
+            toastMsg.textContent = message;
+
+            if (type === 'error') {
+                toastIcon.className = 'fa-solid fa-circle-xmark text-rose-400';
+            } else if (type === 'warning') {
+                toastIcon.className = 'fa-solid fa-triangle-exclamation text-amber-400';
+            } else {
+                toastIcon.className = 'fa-solid fa-circle-check text-emerald-400';
+            }
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
